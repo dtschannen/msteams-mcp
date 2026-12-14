@@ -22,6 +22,13 @@ beforeEach(() => {
 });
 
 describe('getTranscriptContent', () => {
+  it('escapes quotes in the thread id inside the OData filter', async () => {
+    mockHttp.mockResolvedValueOnce(httpOk({ value: [] }));
+    await getTranscriptContent("x' or FileName ne '");
+    const filter = new URL(String(mockHttp.mock.calls[0][0])).searchParams.get('$filter');
+    expect(filter).toBe("ItemProperties/Default/MeetingThreadId eq 'x'' or FileName ne '''");
+  });
+
   it('parses transcript entries and derives speakers', async () => {
     const tj = JSON.stringify({ entries: [
       { startOffset: '00:00:010000', endOffset: '00:05:010000', speakerDisplayName: 'Alice', text: 'Hello' },

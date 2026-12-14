@@ -82,3 +82,27 @@ describe('decrypt error handling', () => {
     expect(() => decrypt(tampered)).toThrow();
   });
 });
+
+describe('storage key versions', () => {
+  it('encrypts with the stored key as version 2', () => {
+    expect(encrypt('x').version).toBe(2);
+  });
+
+  it('still decrypts a legacy version 1 file (machine-derived key) for migration', async () => {
+    const crypto = await import('crypto');
+    const os = await import('os');
+    const key = crypto.scryptSync(`${os.hostname()}:${os.userInfo().username}`, 'teams-mcp-credential-salt-v1', 32);
+    const iv = crypto.randomBytes(16);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const content = cipher.update('legacy secret', 'utf8', 'hex') + cipher.final('hex');
+    const legacy: EncryptedData = { iv: iv.toString('hex'), content, tag: cipher.getAuthTag().toString('hex'), version: 1 };
+
+    expect(decrypt(legacy)).toBe('legacy secret');
+    // A version 2 file is not readable with the legacy key
+    expect(() => decrypt({ ...legacy, version: 2 })).toThrow();
+  });
+
+  it('rejects an unknown version', () => {
+    expect(() => decrypt({ ...encrypt('x'), version: 3 })).toThrow('Unsupported encryption version');
+  });
+});

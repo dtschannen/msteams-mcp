@@ -72,7 +72,7 @@ src/
 
 ### Implementation Patterns
 
-1. **Credential Encryption**: Session state and token cache are encrypted at rest using AES-256-GCM with a machine-specific key derived from hostname and username. Files have restrictive permissions (0o600).
+1. **Credential Encryption**: Session state and token cache are encrypted at rest using AES-256-GCM with a random key kept in the OS credential store (`auth/credential-key.ts`; legacy hostname/username-derived files are migrated on read). Files have restrictive permissions (0o600).
 
 2. **Server Class Pattern**: `TeamsServer` class encapsulates all state (browser manager, initialisation flag), allowing multiple server instances and simpler testing.
 
@@ -104,7 +104,7 @@ src/
 
 11. **Markdown to Teams HTML**: Outgoing messages support markdown formatting via `markdownToTeamsHtml()` in `utils/parsers.ts`. This converts markdown (`**bold**`, `*italic*`, `` `code` ``, ` ```code blocks``` `, `~~strikethrough~~`, lists, headings, blockquotes, pipe tables, newlines) to the HTML that Teams expects for `RichText/Html` messages. The converter is used by `sendMessage()` and `editMessage()` in `chatsvc-api.ts`. When messages contain @mentions or links, `parseContentWithMentionsAndLinks()` applies the same conversion to text segments between inline elements.
 
-12. **Auto-Login on Auth Failure**: The `CallToolRequestSchema` handler in `server.ts` automatically retries tool calls that fail with `AUTH_REQUIRED` or `AUTH_EXPIRED` errors. Before returning the error to the LLM, it attempts headless re-authentication (token refresh → full headless login). If auto-login succeeds, the original tool call is retried transparently. If it fails, a strongly-worded error directs the LLM to call `teams_login` explicitly. Auth tools (`teams_login`, `teams_status`) are excluded from auto-retry to avoid loops. Concurrent auth failures are deduplicated via a Promise-based mutex — only one auto-login runs at a time, and parallel callers await the same result.
+12. **Auto-Login on Auth Failure**: The `CallToolRequestSchema` handler in `server.ts` automatically retries tool calls that fail with `AUTH_REQUIRED` or `AUTH_EXPIRED` errors. Before returning the error to the LLM, it attempts an HTTP token refresh; the headless-browser steps (browser refresh, full headless login) run only with `MSTEAMS_AUTO_RELOGIN=true` (fork hardening). If auto-login succeeds, the original tool call is retried transparently. If it fails, a strongly-worded error directs the LLM to call `teams_login` explicitly. Auth tools (`teams_login`, `teams_status`) are excluded from auto-retry to avoid loops. Concurrent auth failures are deduplicated via a Promise-based mutex — only one auto-login runs at a time, and parallel callers await the same result.
 
 13. **Browserless Token Refresh**: Token refresh uses an HTTP-first strategy (`token-refresh-http.ts`). The MSAL refresh token is extracted from session state localStorage and exchanged for new access tokens via Azure AD's OAuth2 token endpoint — no browser needed (~1s vs ~8s). The `skypetoken_asm` cookie is obtained by exchanging the Skype Spaces access token via `authsvc.teams.microsoft.com/v1.0/authz`. Updated tokens are written back to session state in MSAL cache format so `token-extractor.ts` can find them. The `Origin: https://teams.microsoft.com` header is required because the Teams client ID is registered as a SPA (Azure AD error AADSTS9002327 without it). Falls back to headless browser refresh if HTTP fails (e.g., refresh token expired, Conditional Access). First login always requires a browser — no refresh token exists yet. Works identically for standard MS login and corporate SSO (ADFS/Okta federation).
 
@@ -173,7 +173,7 @@ Two layers of session persistence work together:
 2. **Encrypted session state** (`session-state.json`): Playwright's `storageState()` extracts cookies and localStorage from the browser context. Tokens are then extracted from this for direct API use without a browser.
 
 Session state and token cache files are protected by:
-1. **Encryption at rest**: AES-256-GCM encryption using a key derived from machine-specific values (hostname + username)
+1. **Encryption at rest**: AES-256-GCM encryption using a random key kept in the OS credential store (Keychain / libsecret / DPAPI), or `MSTEAMS_ENCRYPTION_KEY`
 2. **File permissions**: Restrictive 0o600 permissions (owner read/write only)
 3. **Automatic migration**: Existing plaintext files are automatically encrypted on first read
 

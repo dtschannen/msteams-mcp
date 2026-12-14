@@ -112,7 +112,7 @@ const downloadFileToolDefinition: Tool = {
     type: 'object',
     properties: {
       itemId: { type: 'string', description: 'OneDrive drive item id.' },
-      outputPath: { type: 'string', description: 'Local path to write the downloaded file to.' },
+      outputPath: { type: 'string', description: 'File name or relative path inside the download folder (MSTEAMS_DOWNLOAD_DIR, default ~/Downloads/msteams-mcp). Paths outside that folder are refused.' },
     },
     required: ['itemId', 'outputPath'],
   },
@@ -125,7 +125,7 @@ const downloadSharedFileToolDefinition: Tool = {
     type: 'object',
     properties: {
       shareUrl: { type: 'string', description: 'The SharePoint/OneDrive web URL of the file (webUrl from teams_get_shared_files).' },
-      outputPath: { type: 'string', description: 'Local path to write the downloaded file to.' },
+      outputPath: { type: 'string', description: 'File name or relative path inside the download folder (MSTEAMS_DOWNLOAD_DIR, default ~/Downloads/msteams-mcp). Paths outside that folder are refused.' },
     },
     required: ['shareUrl', 'outputPath'],
   },

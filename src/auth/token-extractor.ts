@@ -12,6 +12,7 @@ import {
   writeTokenCache,
   clearTokenCache,
   getTeamsOrigin,
+  isTeamsUrl,
   type SessionState,
   type TokenCache,
 } from './session-store.js';
@@ -444,16 +445,11 @@ export function extractRegionConfig(state?: SessionState): RegionConfig | null {
         const chatServiceUrl = data.item?.chatServiceAfd;
         const csaServiceUrl = data.item?.chatSvcAggAfd;
         
-        if (!chatServiceUrl) continue;
+        // Tokens are sent to this host, so it must be a Microsoft Teams host
+        if (!chatServiceUrl || !isTeamsUrl(chatServiceUrl)) continue;
 
         // Extract Teams base URL from any of the URLs (chatServiceAfd is reliable)
-        let teamsBaseUrl = 'https://teams.microsoft.com'; // fallback
-        try {
-          const url = new URL(chatServiceUrl);
-          teamsBaseUrl = `${url.protocol}//${url.host}`;
-        } catch {
-          // Use fallback
-        }
+        const teamsBaseUrl = new URL(chatServiceUrl).origin;
 
         // Extract region from chatServiceAfd (e.g., /api/chatsvc/amer or /api/chatsvc/uk)
         const chatMatch = chatServiceUrl.match(/\/api\/chatsvc\/([a-z]+)$/);
@@ -904,13 +900,8 @@ export function discoverConfig(state?: SessionState): DiscoveredConfig | null {
     for (const [key, value] of Object.entries(discoveryConfigs)) {
       if (key.includes('DISCOVER-REGION-GTM') && typeof value === 'object' && value !== null) {
         const item = (value as Record<string, unknown>).item as Record<string, string> | undefined;
-        if (item?.chatServiceAfd) {
-          try {
-            const url = new URL(item.chatServiceAfd);
-            teamsBaseUrl = `${url.protocol}//${url.host}`;
-          } catch {
-            // Invalid URL
-          }
+        if (item?.chatServiceAfd && isTeamsUrl(item.chatServiceAfd)) {
+          teamsBaseUrl = new URL(item.chatServiceAfd).origin;
         }
       }
     }

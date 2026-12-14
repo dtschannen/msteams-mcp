@@ -158,8 +158,10 @@ function readSecure<T>(filePath: string): T | null {
 
     // Check if this is encrypted data
     if (isEncrypted(parsed)) {
-      const decrypted = decrypt(parsed);
-      return JSON.parse(decrypted) as T;
+      const value = JSON.parse(decrypt(parsed)) as T;
+      // Legacy obfuscated file (machine-derived key) - re-encrypt with the stored key
+      if (parsed.version === 1) writeSecure(filePath, value);
+      return value;
     }
 
     // Legacy plaintext - migrate to encrypted
@@ -277,8 +279,23 @@ export function getTeamsOrigin(state: SessionState): SessionState['origins'][num
     if (origin) return origin;
   }
   
-  // Fallback: find any origin containing 'teams.microsoft'
-  return state.origins.find(o => 
-    o.origin.includes('teams.microsoft') || o.origin.includes('teams.cloud')
-  ) ?? null;
+  // Fallback: any other Microsoft Teams host (e.g. a government cloud subdomain)
+  return state.origins.find(o => isTeamsUrl(o.origin)) ?? null;
+}
+
+/**
+ * Checks that a URL is https on a Microsoft Teams host (a known origin or a
+ * subdomain of one). URLs read from the saved session must pass this before
+ * tokens are sent to them.
+ */
+export function isTeamsUrl(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === 'https:' && TEAMS_ORIGINS.some(origin => {
+      const known = new URL(origin).hostname;
+      return hostname === known || hostname.endsWith(`.${known}`);
+    });
+  } catch {
+    return false;
+  }
 }

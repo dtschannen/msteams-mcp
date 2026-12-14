@@ -43,6 +43,7 @@ import type { ToolContext } from './tools/index.js';
 // Types
 import { ErrorCode, createError, type McpError } from './types/errors.js';
 import * as log from './utils/logger.js';
+import { autoReloginEnabled } from './hardening.js';
 import type { TeamsServer as ITeamsServer } from './types/server.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -239,6 +240,11 @@ export class TeamsServer implements ITeamsServer {
         return true;
       }
 
+      // Fork hardening: the full headless login is opt-in (MSTEAMS_AUTO_RELOGIN=true)
+      if (!autoReloginEnabled()) {
+        return false;
+      }
+
       // Token refresh failed — try a full headless login
       // (covers cases where session cookies are still valid but token cache is stale)
       log.warn('auto-login', 'Token refresh failed, trying full headless login...');
@@ -433,7 +439,7 @@ export class TeamsServer implements ITeamsServer {
           log.error('auto-login', 'Automatic re-authentication failed.');
           return this.formatError(createError(
             ErrorCode.AUTH_REQUIRED,
-            'ACTION REQUIRED: Teams session has expired and automatic re-authentication failed. You MUST call the teams_login tool now to re-authenticate before using any other Teams tools. Do NOT skip this step or tell the user Teams is unavailable.',
+            'ACTION REQUIRED: Teams session has expired and could not be refreshed. Sign in again: you MUST call the teams_login tool now to re-authenticate before using any other Teams tools. Do NOT skip this step or tell the user Teams is unavailable.',
             { suggestions: [
               'IMMEDIATELY call teams_login to re-authenticate',
               'After login succeeds, retry the original request',

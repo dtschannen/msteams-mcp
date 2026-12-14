@@ -126,7 +126,26 @@ describe('refreshTokensViaBrowser - guard & HTTP path', () => {
   });
 });
 
+describe('refreshTokensViaBrowser - browser fallback is opt-in', () => {
+  it('returns a sign-in error without starting a browser when MSTEAMS_AUTO_RELOGIN is unset', async () => {
+    vi.mocked(extractSubstrateToken).mockReturnValue(tokenInfo(5 * 60 * 1000));
+    vi.mocked(refreshTokensViaHttp).mockResolvedValue(err(createError(ErrorCode.NETWORK_ERROR, 'offline')));
+
+    const result = await refreshTokensViaBrowser();
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe(ErrorCode.AUTH_EXPIRED);
+      expect(result.error.message).toContain('teams_login');
+    }
+    expect(createBrowserContext).not.toHaveBeenCalled();
+  });
+});
+
 describe('refreshTokensViaBrowser - browser fallback', () => {
+  beforeEach(() => { vi.stubEnv('MSTEAMS_AUTO_RELOGIN', 'true'); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
   it('falls back to the browser when HTTP reports success but no valid token', async () => {
     // before, http-after invalid (null), browser-after valid
     vi.mocked(extractSubstrateToken)

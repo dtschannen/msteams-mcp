@@ -21,6 +21,43 @@ This server calls Microsoft's Teams APIs directly (Substrate, chatsvc, CSA)  - t
 
 **Security:** Uses the same authentication as the Teams web client - your access is limited to what your account can already do.
 
+## Fork changes (hardening)
+
+This fork (`dtschannen/msteams-mcp`) changes the defaults of the upstream server so that it is safe to connect to a work account. Run it from source (see [From Source](#from-source-alternative)); `npx @shayanline/msteams-mcp` installs the upstream package **without** these changes. The npm publish workflow is disabled in this fork (`.github/workflows/publish.yml.disabled`).
+
+All settings are environment variables of the MCP server process (the `env` block of your MCP client config).
+
+| Setting | Default | What it does | Restore upstream behaviour |
+|---------|---------|--------------|----------------------------|
+| `MSTEAMS_TOOLS` | `read,drafts` | Comma list of tool categories to register: `read`, `drafts`, `organize`, `send`, `delete`, `calendar-write`, `admin`, or `all`. Tools outside the list are not registered at all: the client never sees them and calling one returns "Unknown tool". | `MSTEAMS_TOOLS=all` |
+| `MSTEAMS_DOWNLOAD_DIR` | `~/Downloads/msteams-mcp` | The only folder `teams_download_file` and `teams_download_shared_file` may write to. `outputPath` is resolved inside it; `..`, absolute paths elsewhere and symlinks that leave the folder are refused. | `MSTEAMS_DOWNLOAD_DIR=/` and pass absolute paths |
+| `MSTEAMS_AUDIT_LOG` | `<config dir>/audit.log` (`~/.teams-mcp-server/audit.log`) | Every tool call outside the `read` category appends one JSON line before it runs: time, tool name, target ids, recipients/attendees, subject, local file paths. Message bodies, captions, comments and tokens are never written. File mode `0600`. If the line cannot be written, the tool call fails. Set a path to move the file. | `MSTEAMS_AUDIT_LOG=off` |
+| `MSTEAMS_ENCRYPTION_KEY` | unset: a random key in the OS credential store | `session-state.json` and `token-cache.json` (they hold the refresh token) are encrypted with AES-256-GCM. The 32-byte random key lives in the macOS Keychain, libsecret (`secret-tool`) on Linux or DPAPI on Windows, under the service name `msteams-mcp-server`. Files written by upstream (key derived from hostname and user name) are re-encrypted the first time they are read. There is no key file on disk: if the credential store is unavailable, saving and reading the session fails with a clear error. Set this variable to 32 random bytes in Base64 (`openssl rand -base64 32`, from a secret manager) to use your own key instead. | not available (the upstream scheme is read once for migration only) |
+| `MSTEAMS_AUTO_RELOGIN` | off | When tokens cannot be refreshed over HTTP with the saved refresh token, the server does **not** start a headless browser by itself. The tool call returns an error that says to sign in again with `teams_login`. | `MSTEAMS_AUTO_RELOGIN=true` |
+
+Other differences from upstream:
+
+- `teams_get_thread` ignores `markRead` unless the `organize` category is enabled (marking as read changes state and is visible to others as a read receipt).
+- All log output goes to stderr. stdout carries only the MCP protocol.
+- The Teams base URL stored in the saved session is used only if it is `https` on a Microsoft Teams host (`teams.microsoft.com`, `teams.cloud.microsoft`, `teams.microsoft.us`, `dod.teams.microsoft.us` or a subdomain of one). Otherwise the session's region config is ignored, and no token is sent to that host.
+- User input placed in URL paths and OData filters is escaped (message ids in chat service URLs, the thread id in the transcript and recording filters).
+- A tool that has no category (for example one added by a later upstream merge) counts as `admin`, so it stays off until it is categorised. A unit test fails when a tool has no category.
+- Two settings of the sibling Outlook fork do not exist here because this server has no such code: it never imports cookies from your real Chrome/Edge profile and never attaches to a running browser over the DevTools port. It only launches its own dedicated browser profile in the config dir.
+
+### Tool categories
+
+| Category | In the default | Tools |
+|----------|:--------------:|-------|
+| `read` | yes | `teams_login`, `teams_status`, `teams_search`, `teams_search_email`, `teams_get_thread`, `teams_find_channel`, `teams_get_me`, `teams_search_people`, `teams_get_frequent_contacts`, `teams_get_presence`, `teams_get_favorites`, `teams_get_chat`, `teams_get_unread`, `teams_get_activity`, `teams_search_emoji`, `teams_get_saved_messages`, `teams_get_followed_threads`, `teams_get_message`, `teams_list_chats`, `teams_list_teams`, `teams_get_chat_members`, `teams_get_tags`, `teams_get_meetings`, `teams_get_meeting`, `teams_get_schedule`, `teams_find_meeting_times`, `teams_get_transcript`, `teams_get_recording`, `teams_get_shared_files`, `teams_list_files`, `teams_download_file`, `teams_download_shared_file`, `teams_list_task_lists`, `teams_list_tasks` |
+| `drafts` | yes | none (Teams has no drafts; the name is accepted so both forks share one default) |
+| `organize` | no | `teams_add_favorite`, `teams_remove_favorite`, `teams_save_message`, `teams_unsave_message`, `teams_mark_read`, `teams_mark_unread`, `teams_mute_chat`, `teams_unmute_chat`, `teams_create_task`, `teams_complete_task` |
+| `send` | no | `teams_send_message`, `teams_forward_message`, `teams_edit_message`, `teams_add_reaction`, `teams_remove_reaction`, `teams_pin_message`, `teams_unpin_message`, `teams_upload_file`, `teams_send_file`, `teams_send_files` |
+| `delete` | no | `teams_delete_message`, `teams_delete_channel` |
+| `calendar-write` | no | `teams_create_meeting`, `teams_update_meeting`, `teams_cancel_meeting`, `teams_respond_to_meeting` |
+| `admin` | no | `teams_create_group_chat`, `teams_add_member`, `teams_remove_member`, `teams_leave_chat`, `teams_rename_chat`, `teams_create_channel` |
+
+`teams_login` is in `read` because the server cannot work without a sign-in; it only opens the Microsoft sign-in page in the server's own browser profile. `teams_upload_file` is in `send` because it copies a local file of your choice into the cloud.
+
 ## Installation
 
 ### Prerequisites
@@ -301,12 +338,12 @@ npm run cli -- teams_search_emoji --query "heart"  # Search emojis
 
 ## Session Files
 
-Session files are stored in a user config directory (encrypted):
+Session files are stored in a user config directory, encrypted with a key from the OS credential store (see [Fork changes](#fork-changes-hardening)):
 
 - **macOS/Linux**: `~/.teams-mcp-server/`
 - **Windows**: `%APPDATA%\teams-mcp-server\`
 
-Contents: `session-state.json`, `token-cache.json`, `browser-profile/`
+Contents: `session-state.json`, `token-cache.json`, `audit.log`, `browser-profile/` (the browser's own profile; its cookies are protected by the browser, not by this server)
 
 If your session expires, call `teams_login` or delete the config directory.
 

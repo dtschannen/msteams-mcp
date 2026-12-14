@@ -356,7 +356,7 @@ export async function waitForManualLogin(
   showOverlay: boolean = true
 ): Promise<void> {
   const startTime = Date.now();
-  const log = onProgress ?? console.log;
+  const log = onProgress ?? console.error;
 
   log('Waiting for manual login...');
 
@@ -470,7 +470,7 @@ export async function ensureAuthenticated(
   showOverlay: boolean = true,
   headless: boolean = false
 ): Promise<void> {
-  const log = onProgress ?? console.log;
+  const log = onProgress ?? console.error;
 
   log('Navigating to Teams...');
   const status = await navigateToTeams(page);
@@ -532,7 +532,7 @@ export async function forceNewLogin(
   context: BrowserContext,
   onProgress?: (message: string) => void
 ): Promise<void> {
-  const log = onProgress ?? console.log;
+  const log = onProgress ?? console.error;
 
   log('Starting fresh login...');
 

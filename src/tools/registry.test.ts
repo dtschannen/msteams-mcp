@@ -6,6 +6,13 @@ import { describe, it, expect, vi } from 'vitest';
 import { z } from 'zod';
 import type { ToolContext } from './index.js';
 
+// The mocked tool names below have no category, so they count as `admin`; enable everything.
+// Audit log off so the test never writes to the real config dir.
+vi.hoisted(() => {
+  process.env.MSTEAMS_TOOLS = 'all';
+  process.env.MSTEAMS_AUDIT_LOG = 'off';
+});
+
 // Mock the MCP SDK
 vi.mock('@modelcontextprotocol/sdk/types.js', () => ({
   Tool: {},

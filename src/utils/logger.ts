@@ -53,13 +53,13 @@ export function warn(context: string, message: string): void {
 /** Log an informational message. */
 export function info(context: string, message: string): void {
   if (shouldLog('info')) {
-    console.log(`[${context}] ${message}`);
+    console.error(`[${context}] ${message}`);
   }
 }
 
 /** Log a debug message. Only shown when LOG_LEVEL=debug. */
 export function debug(context: string, message: string): void {
   if (shouldLog('debug')) {
-    console.debug(`[${context}] ${message}`);
+    console.error(`[${context}] ${message}`);
   }
 }

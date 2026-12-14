@@ -15,6 +15,7 @@ import { ErrorCode, createError, type McpError } from '../types/errors.js';
 import { requireGraphAuth } from '../utils/auth-guards.js';
 import { sendMessage, getChannelFilesInfo } from './chatsvc-messaging.js';
 import { getConversationType } from '../utils/parsers.js';
+import { resolveDownloadPath } from '../hardening.js';
 
 const GRAPH_UPLOAD_MAX = 250 * 1024 * 1024; // simple upload supports up to 250 MB
 const UPLOAD_LOCK_RETRIES = 3; // fallback name variants tried when the target item is locked
@@ -154,6 +155,13 @@ export async function downloadFile(itemId: string, outputPath: string): Promise<
   const auth = requireGraphAuth();
   if (!auth.ok) return auth;
 
+  // Fork hardening: downloads may only be written inside the download folder
+  try {
+    outputPath = resolveDownloadPath(outputPath);
+  } catch (error) {
+    return err(createError(ErrorCode.INVALID_INPUT, error instanceof Error ? error.message : String(error)));
+  }
+
   // Binary download, so use a raw fetch rather than the JSON-oriented httpRequest.
   const res = await fetch(`${GRAPH_BASE_URL}/me/drive/items/${encodeURIComponent(itemId)}/content`, {
     method: 'GET',
@@ -178,6 +186,13 @@ export async function downloadFile(itemId: string, outputPath: string): Promise<
 export async function downloadSharedFile(shareUrl: string, outputPath: string): Promise<Result<{ outputPath: string; bytes: number }>> {
   const auth = requireGraphAuth();
   if (!auth.ok) return auth;
+
+  // Fork hardening: downloads may only be written inside the download folder
+  try {
+    outputPath = resolveDownloadPath(outputPath);
+  } catch (error) {
+    return err(createError(ErrorCode.INVALID_INPUT, error instanceof Error ? error.message : String(error)));
+  }
 
   // Graph Shares API requires the URL encoded as base64url with a 'u!' prefix.
   const encodedUrl = 'u!' + Buffer.from(shareUrl).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
