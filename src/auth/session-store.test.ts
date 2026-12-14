@@ -40,10 +40,10 @@ function makeFsMock() {
 }
 
 const cryptoMock = {
-  encrypt: (s: string) => ({ content: s, iv: 'iv', tag: 'tag', version: 1 }),
+  encrypt: (s: string) => ({ content: s, iv: 'iv', tag: 'tag', version: 2 }),
   decrypt: (e: { content: string }) => e.content,
   isEncrypted: (o: unknown) =>
-    !!o && typeof o === 'object' && (o as Record<string, unknown>).version === 1 && 'content' in (o as object),
+    !!o && typeof o === 'object' && typeof (o as Record<string, unknown>).version === 'number' && 'content' in (o as object),
 };
 
 const loggerMock = { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() };
@@ -199,6 +199,13 @@ describe('session state', () => {
     expect(cryptoMock.isEncrypted(stored)).toBe(true);
   });
 
+  it('re-encrypts a legacy version 1 file with the stored key on read', async () => {
+    const store = await loadStore();
+    files.set(store.SESSION_STATE_PATH, JSON.stringify({ content: JSON.stringify(sample), iv: 'iv', tag: 'tag', version: 1 }));
+    expect(store.readSessionState()).toEqual(sample);
+    expect(JSON.parse(files.get(store.SESSION_STATE_PATH)!).version).toBe(2);
+  });
+
   it('returns null and logs when reading invalid JSON', async () => {
     const store = await loadStore();
     files.set(store.SESSION_STATE_PATH, 'not-json{');
@@ -346,15 +353,41 @@ describe('getTeamsOrigin', () => {
     expect(store.getTeamsOrigin({ cookies: [], origins: [origin] } as never)).toBe(origin);
   });
 
-  it('falls back to any origin containing teams.microsoft / teams.cloud', async () => {
+  it('falls back to a subdomain of a known Teams host', async () => {
+    const store = await loadStore();
+    const origin = { origin: 'https://gov.teams.microsoft.us', localStorage: [] };
+    expect(store.getTeamsOrigin({ cookies: [], origins: [origin] } as never)).toBe(origin);
+  });
+
+  it('ignores look-alike origins', async () => {
     const store = await loadStore();
     const origin = { origin: 'https://foo.teams.microsoft.example', localStorage: [] };
-    expect(store.getTeamsOrigin({ cookies: [], origins: [origin] } as never)).toBe(origin);
+    expect(store.getTeamsOrigin({ cookies: [], origins: [origin] } as never)).toBeNull();
   });
 
   it('returns null when no Teams origin can be found', async () => {
     const store = await loadStore();
     const origin = { origin: 'https://example.com', localStorage: [] };
     expect(store.getTeamsOrigin({ cookies: [], origins: [origin] } as never)).toBeNull();
+  });
+});
+
+describe('isTeamsUrl', () => {
+  it('accepts only https Microsoft Teams hosts', async () => {
+    const { isTeamsUrl } = await loadStore();
+    for (const url of [
+      'https://teams.microsoft.com/api/chatsvc/amer',
+      'https://teams.cloud.microsoft/api/chatsvc/emea',
+      'https://dod.teams.microsoft.us/api/chatsvc/dod',
+      'https://emea.ng.msg.teams.microsoft.com/x',
+    ]) expect(isTeamsUrl(url)).toBe(true);
+    for (const url of [
+      'http://teams.microsoft.com/api/chatsvc/amer',
+      'https://teams.microsoft.com.evil.example/api/chatsvc/amer',
+      'https://evilteams.microsoft.com/api/chatsvc/amer',
+      'https://evil.example/teams.microsoft.com',
+      'https://teams.microsoft.com@evil.example/api/chatsvc/amer',
+      'not a url',
+    ]) expect(isTeamsUrl(url)).toBe(false);
   });
 });

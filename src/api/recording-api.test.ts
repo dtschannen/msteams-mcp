@@ -39,6 +39,13 @@ beforeEach(() => {
 });
 
 describe('getMeetingRecordings', () => {
+  it('escapes quotes in the thread id inside the OData filter', async () => {
+    mockHttp.mockResolvedValueOnce(httpOk({ value: [] }));
+    await getMeetingRecordings("x' or FileName ne '");
+    const filter = new URL(String(mockHttp.mock.calls[0][0])).searchParams.get('$filter');
+    expect(filter).toBe("ItemProperties/Default/MeetingThreadId eq 'x'' or FileName ne '''");
+  });
+
   it('maps a recording item to playback/download URLs and metadata', async () => {
     mockHttp.mockResolvedValueOnce(httpOk({ value: [recordingItem()] }));
     const res = await getMeetingRecordings('19:meeting@thread.v2', '2026-06-15T08:00:00Z');

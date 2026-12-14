@@ -72,7 +72,7 @@ describe('logger', () => {
     it('logs info messages with context', () => {
       info('test-context', 'Information message');
       
-      expect(consoleSpy.log).toHaveBeenCalledWith('[test-context] Information message');
+      expect(consoleSpy.error).toHaveBeenCalledWith('[test-context] Information message');
     });
 
     it('does not log when level is warn', () => {
@@ -80,7 +80,7 @@ describe('logger', () => {
       
       info('context', 'info message');
       
-      expect(consoleSpy.log).not.toHaveBeenCalled();
+      expect(consoleSpy.error).not.toHaveBeenCalled();
     });
 
     it('logs when level is info', () => {
@@ -88,7 +88,7 @@ describe('logger', () => {
       
       info('context', 'info message');
       
-      expect(consoleSpy.log).toHaveBeenCalled();
+      expect(consoleSpy.error).toHaveBeenCalled();
     });
   });
 
@@ -98,7 +98,7 @@ describe('logger', () => {
       
       debug('test-context', 'Debug message');
       
-      expect(consoleSpy.debug).toHaveBeenCalledWith('[test-context] Debug message');
+      expect(consoleSpy.error).toHaveBeenCalledWith('[test-context] Debug message');
     });
 
     it('does not log when level is info', () => {
@@ -106,7 +106,7 @@ describe('logger', () => {
       
       debug('context', 'debug message');
       
-      expect(consoleSpy.debug).not.toHaveBeenCalled();
+      expect(consoleSpy.error).not.toHaveBeenCalled();
     });
 
     it('logs when level is debug', () => {
@@ -114,8 +114,22 @@ describe('logger', () => {
       
       debug('context', 'debug message');
       
-      expect(consoleSpy.debug).toHaveBeenCalled();
+      expect(consoleSpy.error).toHaveBeenCalled();
     });
+  });
+
+  it('never writes to stdout, which is the MCP stdio channel', () => {
+    setLogLevel('debug');
+
+    error('c', 'e');
+    warn('c', 'w');
+    info('c', 'i');
+    debug('c', 'd');
+
+    expect(consoleSpy.log).not.toHaveBeenCalled();
+    expect(consoleSpy.debug).not.toHaveBeenCalled();
+    expect(consoleSpy.error).toHaveBeenCalledWith('[c] i');
+    expect(consoleSpy.error).toHaveBeenCalledWith('[c] d');
   });
 
   describe('setLogLevel', () => {
@@ -157,7 +171,7 @@ describe('logger', () => {
       
       expect(consoleSpy.error).toHaveBeenCalled();
       expect(consoleSpy.warn).toHaveBeenCalled();
-      expect(consoleSpy.log).toHaveBeenCalled();
+      expect(consoleSpy.error).toHaveBeenCalled();
       expect(consoleSpy.debug).not.toHaveBeenCalled();
     });
 
@@ -171,8 +185,8 @@ describe('logger', () => {
       
       expect(consoleSpy.error).toHaveBeenCalled();
       expect(consoleSpy.warn).toHaveBeenCalled();
-      expect(consoleSpy.log).toHaveBeenCalled();
-      expect(consoleSpy.debug).toHaveBeenCalled();
+      expect(consoleSpy.error).toHaveBeenCalled();
+      expect(consoleSpy.error).toHaveBeenCalled();
     });
 
     it('logs info level when set to info', () => {
@@ -182,7 +196,7 @@ describe('logger', () => {
       info('c', 'test');
       debug('c', 'test');
       
-      expect(consoleSpy.log).toHaveBeenCalled();
+      expect(consoleSpy.error).toHaveBeenCalled();
       expect(consoleSpy.debug).not.toHaveBeenCalled();
     });
   });
@@ -205,7 +219,7 @@ describe('getConfiguredLevel (module init from LOG_LEVEL)', () => {
     process.env.LOG_LEVEL = 'DEBUG'; // upper-case exercises toLowerCase()
     vi.resetModules();
     const mod = await import('./logger.js');
-    const debugSpy = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const debugSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     mod.debug('ctx', 'should be shown at debug level');
 
@@ -216,13 +230,12 @@ describe('getConfiguredLevel (module init from LOG_LEVEL)', () => {
     process.env.LOG_LEVEL = 'verbose'; // truthy but not a known level
     vi.resetModules();
     const mod = await import('./logger.js');
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const debugSpy = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     mod.info('ctx', 'info shows');
     mod.debug('ctx', 'debug hidden');
 
-    expect(logSpy).toHaveBeenCalled();
-    expect(debugSpy).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy).toHaveBeenCalledWith('[ctx] info shows');
   });
 });

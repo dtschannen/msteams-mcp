@@ -382,6 +382,13 @@ describe('extractGraphToken', () => {
 // ============================================================================
 
 describe('extractRegionConfig', () => {
+  it('ignores a config whose chat service is not a Microsoft Teams host', () => {
+    for (const chatServiceAfd of ['https://evil.example/api/chatsvc/amer', 'http://teams.microsoft.com/api/chatsvc/amer']) {
+      const state = sessionWith([entry('ts.DISCOVER-REGION-GTM', { item: { chatServiceAfd } })]);
+      expect(extractRegionConfig(state)).toBeNull();
+    }
+  });
+
   it('parses a partitioned middleTier config', () => {
     const state = sessionWith([
       entry('ts.DISCOVER-REGION-GTM', {
@@ -430,15 +437,13 @@ describe('extractRegionConfig', () => {
     expect(cfg?.middleTierUrl).toBe('');
   });
 
-  it('uses the fallback base URL when chatServiceAfd is not a valid URL', () => {
+  it('ignores the config when chatServiceAfd is not a valid URL', () => {
     const state = sessionWith([
       entry('ts.DISCOVER-REGION-GTM', {
         item: { chatServiceAfd: 'not a url /api/chatsvc/amer' },
       }),
     ]);
-    const cfg = extractRegionConfig(state);
-    expect(cfg?.teamsBaseUrl).toBe('https://teams.microsoft.com');
-    expect(cfg?.region).toBe('amer');
+    expect(extractRegionConfig(state)).toBeNull();
   });
 
   it('skips when chatServiceAfd is missing or does not match the region pattern', () => {

@@ -1,13 +1,17 @@
 /**
  * Encryption utilities for credential storage.
  * 
- * Uses machine-specific key derivation to encrypt sensitive data at rest.
- * This is not foolproof security, but significantly raises the bar compared
- * to plaintext storage.
+ * Version 2 (current): AES-256-GCM with a random key kept in the OS credential
+ * store (see credential-key.ts).
+ * Version 1 (legacy, read-only): key derived from hostname and username, which
+ * is only obfuscation. Still decrypted so existing files can be migrated.
  */
 
 import * as crypto from 'crypto';
 import * as os from 'os';
+import { getStorageKey } from './credential-key.js';
+// Circular import, safe: CONFIG_DIR is only read when encrypt/decrypt are called
+import { CONFIG_DIR } from './session-store.js';
 
 /** Algorithm for encryption. */
 const ALGORITHM = 'aes-256-gcm';
@@ -15,7 +19,7 @@ const ALGORITHM = 'aes-256-gcm';
 /** Salt for key derivation. */
 const SALT = 'teams-mcp-credential-salt-v1';
 
-/** Derives an encryption key from machine-specific values. */
+/** Derives the legacy (version 1) key from machine-specific values. */
 function deriveKey(): Buffer {
   // Combine hostname and username for machine-specific key
   const machineId = `${os.hostname()}:${os.userInfo().username}`;
@@ -39,7 +43,7 @@ export interface EncryptedData {
  * Encrypts a string value.
  */
 export function encrypt(plaintext: string): EncryptedData {
-  const key = deriveKey();
+  const key = getStorageKey(CONFIG_DIR, true);
   const iv = crypto.randomBytes(16);
   
   const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
@@ -53,7 +57,7 @@ export function encrypt(plaintext: string): EncryptedData {
     iv: iv.toString('hex'),
     content: encrypted,
     tag: tag.toString('hex'),
-    version: 1,
+    version: 2,
   };
 }
 
@@ -63,11 +67,11 @@ export function encrypt(plaintext: string): EncryptedData {
  * @throws Error if decryption fails (wrong machine, corrupted data, etc.)
  */
 export function decrypt(data: EncryptedData): string {
-  if (data.version !== 1) {
+  if (data.version !== 1 && data.version !== 2) {
     throw new Error(`Unsupported encryption version: ${data.version}`);
   }
   
-  const key = deriveKey();
+  const key = data.version === 1 ? deriveKey() : getStorageKey(CONFIG_DIR);
   const iv = Buffer.from(data.iv, 'hex');
   const tag = Buffer.from(data.tag, 'hex');
   

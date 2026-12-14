@@ -4,6 +4,8 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    // Fixed fake key so no test ever calls the OS credential store
+    env: { MSTEAMS_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64') },
     include: ['src/**/*.test.ts'],
     coverage: {
       provider: 'v8',

@@ -90,7 +90,7 @@ export async function getTranscriptContent(
     dateFilter = ` AND FileCreatedTime gt ${dayBefore.toISOString()} AND FileCreatedTime lt ${dayAfter.toISOString()}`;
   }
 
-  const filter = `ItemProperties/Default/MeetingThreadId eq '${threadId}'${dateFilter}`;
+  const filter = `ItemProperties/Default/MeetingThreadId eq '${threadId.replace(/'/g, "''")}'${dateFilter}`; // OData: a quote is escaped by doubling it
   const url = `${WORKING_SET_FILES_URL}?$filter=${encodeURIComponent(filter)}&$orderby=${encodeURIComponent('FileCreatedTime desc')}&$select=${encodeURIComponent(WORKING_SET_SELECT)}`;
 
   const response = await httpRequest<Record<string, unknown>>(

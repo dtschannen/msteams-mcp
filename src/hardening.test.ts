@@ -14,6 +14,7 @@ import {
   enabledCategories,
   resolveDownloadPath,
   auditWrite,
+  autoReloginEnabled,
 } from './hardening.js';
 
 let tmp: string;
@@ -174,5 +175,17 @@ describe('audit log', () => {
       vi.doUnmock('./tools/message-tools.js');
       vi.doUnmock('./tools/search-tools.js');
     }
+  });
+});
+
+describe('autoReloginEnabled', () => {
+  afterEach(() => { delete process.env.MSTEAMS_AUTO_RELOGIN; });
+
+  it('is off unless MSTEAMS_AUTO_RELOGIN=true', () => {
+    expect(autoReloginEnabled()).toBe(false);
+    process.env.MSTEAMS_AUTO_RELOGIN = '1';
+    expect(autoReloginEnabled()).toBe(false);
+    process.env.MSTEAMS_AUTO_RELOGIN = ' TRUE ';
+    expect(autoReloginEnabled()).toBe(true);
   });
 });

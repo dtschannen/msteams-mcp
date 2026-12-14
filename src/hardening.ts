@@ -195,3 +195,12 @@ export function auditWrite(tool: string, args: unknown): void {
   fs.appendFileSync(file, JSON.stringify(entry) + '\n', { mode: 0o600 });
   fs.chmodSync(file, 0o600); // mode above only applies when the file is created
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Automatic browser re-login (MSTEAMS_AUTO_RELOGIN)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Whether the server may start a headless browser against Microsoft by itself when tokens cannot be refreshed over HTTP. */
+export function autoReloginEnabled(): boolean {
+  return process.env.MSTEAMS_AUTO_RELOGIN?.trim().toLowerCase() === 'true';
+}

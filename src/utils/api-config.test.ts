@@ -119,6 +119,14 @@ describe('CHATSVC_API', () => {
     expect(url).toContain('threads');
   });
 
+  it('encodes the message id in URL paths', () => {
+    for (const build of [CHATSVC_API.editMessage, CHATSVC_API.deleteMessage, CHATSVC_API.singleMessage, CHATSVC_API.messageEmotions, CHATSVC_API.messageMetadata]) {
+      const url = build('amer', '19:abc@thread.tacv2', '1/../../x?y=1');
+      expect(url).toContain('1%2F..%2F..%2Fx%3Fy%3D1');
+      expect(url).not.toContain('/../');
+    }
+  });
+
   it('builds singleMessage URL', () => {
     const url = CHATSVC_API.singleMessage('amer-02', '19:abc@thread.tacv2', 'msg123');
     expect(url).toContain('msg123');

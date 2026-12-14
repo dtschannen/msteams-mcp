@@ -32,10 +32,15 @@ All settings are environment variables of the MCP server process (the `env` bloc
 | `MSTEAMS_TOOLS` | `read,drafts` | Comma list of tool categories to register: `read`, `drafts`, `organize`, `send`, `delete`, `calendar-write`, `admin`, or `all`. Tools outside the list are not registered at all: the client never sees them and calling one returns "Unknown tool". | `MSTEAMS_TOOLS=all` |
 | `MSTEAMS_DOWNLOAD_DIR` | `~/Downloads/msteams-mcp` | The only folder `teams_download_file` and `teams_download_shared_file` may write to. `outputPath` is resolved inside it; `..`, absolute paths elsewhere and symlinks that leave the folder are refused. | `MSTEAMS_DOWNLOAD_DIR=/` and pass absolute paths |
 | `MSTEAMS_AUDIT_LOG` | `<config dir>/audit.log` (`~/.teams-mcp-server/audit.log`) | Every tool call outside the `read` category appends one JSON line before it runs: time, tool name, target ids, recipients/attendees, subject, local file paths. Message bodies, captions, comments and tokens are never written. File mode `0600`. If the line cannot be written, the tool call fails. Set a path to move the file. | `MSTEAMS_AUDIT_LOG=off` |
+| `MSTEAMS_ENCRYPTION_KEY` | unset: a random key in the OS credential store | `session-state.json` and `token-cache.json` (they hold the refresh token) are encrypted with AES-256-GCM. The 32-byte random key lives in the macOS Keychain, libsecret (`secret-tool`) on Linux or DPAPI on Windows, under the service name `msteams-mcp-server`. Files written by upstream (key derived from hostname and user name) are re-encrypted the first time they are read. There is no key file on disk: if the credential store is unavailable, saving and reading the session fails with a clear error. Set this variable to 32 random bytes in Base64 (`openssl rand -base64 32`, from a secret manager) to use your own key instead. | not available (the upstream scheme is read once for migration only) |
+| `MSTEAMS_AUTO_RELOGIN` | off | When tokens cannot be refreshed over HTTP with the saved refresh token, the server does **not** start a headless browser by itself. The tool call returns an error that says to sign in again with `teams_login`. | `MSTEAMS_AUTO_RELOGIN=true` |
 
 Other differences from upstream:
 
 - `teams_get_thread` ignores `markRead` unless the `organize` category is enabled (marking as read changes state and is visible to others as a read receipt).
+- All log output goes to stderr. stdout carries only the MCP protocol.
+- The Teams base URL stored in the saved session is used only if it is `https` on a Microsoft Teams host (`teams.microsoft.com`, `teams.cloud.microsoft`, `teams.microsoft.us`, `dod.teams.microsoft.us` or a subdomain of one). Otherwise the session's region config is ignored, and no token is sent to that host.
+- User input placed in URL paths and OData filters is escaped (message ids in chat service URLs, the thread id in the transcript and recording filters).
 - A tool that has no category (for example one added by a later upstream merge) counts as `admin`, so it stays off until it is categorised. A unit test fails when a tool has no category.
 - Two settings of the sibling Outlook fork do not exist here because this server has no such code: it never imports cookies from your real Chrome/Edge profile and never attaches to a running browser over the DevTools port. It only launches its own dedicated browser profile in the config dir.
 
@@ -333,12 +338,12 @@ npm run cli -- teams_search_emoji --query "heart"  # Search emojis
 
 ## Session Files
 
-Session files are stored in a user config directory (encrypted):
+Session files are stored in a user config directory, encrypted with a key from the OS credential store (see [Fork changes](#fork-changes-hardening)):
 
 - **macOS/Linux**: `~/.teams-mcp-server/`
 - **Windows**: `%APPDATA%\teams-mcp-server\`
 
-Contents: `session-state.json`, `token-cache.json`, `browser-profile/`
+Contents: `session-state.json`, `token-cache.json`, `audit.log`, `browser-profile/` (the browser's own profile; its cookies are protected by the browser, not by this server)
 
 If your session expires, call `teams_login` or delete the config directory.
 

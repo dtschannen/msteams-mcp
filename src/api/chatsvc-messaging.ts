@@ -437,7 +437,7 @@ export async function getThreadMessages(
   url += `?view=msnp24Equivalent&pageSize=${limit}`;
 
   if (options.startTime) {
-    url += `&startTime=${options.startTime}`;
+    url += `&startTime=${encodeURIComponent(options.startTime)}`;
   }
 
   const response = await httpRequest<{ messages?: unknown[] }>(

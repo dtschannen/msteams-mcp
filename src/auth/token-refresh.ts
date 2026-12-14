@@ -27,6 +27,7 @@ import {
 } from './token-extractor.js';
 import { refreshTokensViaHttp } from './token-refresh-http.js';
 import * as log from '../utils/logger.js';
+import { autoReloginEnabled } from '../hardening.js';
 
 /** Result of a successful token refresh. */
 export interface TokenRefreshResult {
@@ -114,6 +115,15 @@ export async function refreshTokensViaBrowser(): Promise<Result<TokenRefreshResu
         // Still try browser — the persistent profile's session cookies may work
         log.info('token-refresh', 'Auth expired, but trying browser fallback (session cookies may still be valid)');
       }
+    }
+
+    // Fork hardening: no browser is started unless the user opted in
+    if (!autoReloginEnabled()) {
+      return err(createError(
+        ErrorCode.AUTH_EXPIRED,
+        'ACTION REQUIRED: The Teams session could not be refreshed. Sign in again with teams_login, then retry. (Automatic headless re-login is off; set MSTEAMS_AUTO_RELOGIN=true to enable it.)',
+        { suggestions: ['Call teams_login to sign in again'] }
+      ));
     }
 
     // ── Strategy 2: Browser refresh (fallback) ──────────────────────────
