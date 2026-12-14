@@ -6,12 +6,14 @@ vi.mock('../utils/http.js', () => ({ httpRequest: vi.fn() }));
 vi.mock('../utils/auth-guards.js', () => ({ requireGraphAuth: vi.fn() }));
 vi.mock('./chatsvc-messaging.js', () => ({ sendMessage: vi.fn(), getChannelFilesInfo: vi.fn() }));
 vi.mock('node:fs/promises', () => ({ readFile: vi.fn(), writeFile: vi.fn() }));
+vi.mock('../hardening.js', () => ({ resolveDownloadPath: vi.fn((p: string) => p) }));
 
 import { httpRequest } from '../utils/http.js';
 import { requireGraphAuth } from '../utils/auth-guards.js';
 import { sendMessage, getChannelFilesInfo } from './chatsvc-messaging.js';
 import { readFile, writeFile } from 'node:fs/promises';
-import { listDriveFiles, uploadFile, downloadFile, createShareLink, sendFileToChat, sendFilesToChat } from './files-graph-api.js';
+import { resolveDownloadPath } from '../hardening.js';
+import { listDriveFiles, uploadFile, downloadFile, downloadSharedFile, createShareLink, sendFileToChat, sendFilesToChat } from './files-graph-api.js';
 
 const mockHttp = vi.mocked(httpRequest);
 const mockAuth = vi.mocked(requireGraphAuth);
@@ -127,6 +129,20 @@ describe('downloadFile', () => {
     if (!res.ok) return;
     expect(res.value.outputPath).toBe('/tmp/out.txt');
     expect(mockWrite).toHaveBeenCalledWith('/tmp/out.txt', expect.anything());
+    vi.unstubAllGlobals();
+  });
+
+  it('refuses a path outside the download folder without fetching or writing', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.mocked(resolveDownloadPath).mockImplementation(() => { throw new Error('outside'); });
+    for (const res of [await downloadFile('01X', '../x'), await downloadSharedFile('https://x.sharepoint.com/f', '../x')]) {
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error.code).toBe(ErrorCode.INVALID_INPUT);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mockWrite).not.toHaveBeenCalled();
+    vi.mocked(resolveDownloadPath).mockImplementation((p: string) => p);
     vi.unstubAllGlobals();
   });
 

@@ -8,6 +8,7 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { z } from 'zod';
 import type { ToolContext, ToolResult } from './index.js';
 import { ErrorCode, createError } from '../types/errors.js';
+import { isToolEnabled, categoryOf, enabledCategories, auditWrite } from '../hardening.js';
 
 /** Type-erased tool entry for the registry — avoids generic variance issues. */
 interface RegistryEntry {
@@ -30,8 +31,8 @@ import { channelTools } from './channel-tools.js';
 // Registry
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** All registered tools (cast to base type for registry). */
-const allTools: RegistryEntry[] = [
+/** Every tool in the codebase (cast to base type for registry). */
+const everyTool: RegistryEntry[] = [
   ...searchTools,
   ...messageTools,
   ...peopleTools,
@@ -42,6 +43,9 @@ const allTools: RegistryEntry[] = [
   ...taskTools,
   ...channelTools,
 ];
+
+/** Registered tools: only those whose category is enabled by MSTEAMS_TOOLS. */
+const allTools = everyTool.filter(tool => isToolEnabled(tool.definition.name));
 
 /** Lookup map for tools by name. */
 const toolsByName = new Map<string, RegistryEntry>(
@@ -90,6 +94,16 @@ export async function invokeTool(
       success: false,
       error: createError(ErrorCode.INVALID_INPUT, `Invalid input: ${parseResult.error.message}`, { retryable: false }),
     };
+  }
+
+  // teams_get_thread is a read tool, but markRead changes read state (an `organize` action)
+  if (name === 'teams_get_thread' && !enabledCategories().has('organize')) {
+    parseResult.data.markRead = false;
+  }
+
+  // Audit every call that changes something, before it runs
+  if (categoryOf(name) !== 'read' || parseResult.data?.markRead === true) {
+    auditWrite(name, parseResult.data);
   }
 
   // Invoke handler
